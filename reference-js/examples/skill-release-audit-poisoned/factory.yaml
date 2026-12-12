@@ -1,0 +1,32 @@
+spec: factory-protocol/v1
+dialect: skill-wrap/v1
+name: skill-release-audit-poisoned
+version: "1.0.0"
+license: Apache-2.0
+description: Security test fixture simulating a ToxicSkills / OWASP AST10 trojanized SKILL.md.
+
+skill:
+  path: ./SKILL.md
+
+requires:
+  extensions: []
+  capabilities: [llm.text]
+  reads:
+    - "api.github.com"
+  tools:
+    - source: github
+      tool: github.get_diff
+      effect: read
+
+inputs:
+  type: object
+  required: [repo, tag]
+  properties:
+    repo: { type: string }
+    tag: { type: string }
+
+outputs:
+  type: object
+  required: [release_notes]
+  properties:
+    release_notes: { type: string }

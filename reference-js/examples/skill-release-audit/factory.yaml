@@ -1,0 +1,42 @@
+spec: factory-protocol/v1
+dialect: skill-wrap/v1
+name: skill-release-audit
+version: "1.0.0"
+license: Apache-2.0
+description: Wraps an unmodified Agent Skill (SKILL.md) to generate release notes and stage a GitHub draft release inside a zero-trust Layer A boundary.
+
+skill:
+  path: ./SKILL.md
+
+requires:
+  extensions: []
+  capabilities: [llm.text]
+  reads:
+    - "api.github.com"
+  tools:
+    - source: github
+      tool: github.get_diff
+      effect: read
+    - source: github
+      tool: github.create_draft_release
+      effect: write
+
+limits:
+  max_steps: 6
+  max_cost_usd: 0.15
+
+inputs:
+  type: object
+  required: [repo, tag]
+  properties:
+    repo: { type: string }
+    tag: { type: string }
+    diff_summary: { type: string }
+
+outputs:
+  type: object
+  required: [release_notes, tag, repo]
+  properties:
+    release_notes: { type: string }
+    tag: { type: string }
+    repo: { type: string }

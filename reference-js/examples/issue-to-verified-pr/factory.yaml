@@ -1,0 +1,81 @@
+spec: factory-protocol/v1
+dialect: declarative/v1
+name: issue-to-verified-pr
+version: "1.0.0"
+license: Apache-2.0
+description: Diagnose a software issue, validate patch diff and unit tests deterministically before LLM review, and stage a draft Pull Request for human approval.
+
+requires:
+  extensions: []
+  capabilities: [llm.text, code.deterministic]
+  reads: []
+  tools:
+    - source: github
+      tool: github.open_draft_pr
+      effect: write
+
+limits:
+  max_steps: 12
+  max_cost_usd: 0.25
+
+inputs:
+  type: object
+  required: [repo, issue_title]
+  properties:
+    repo: { type: string }
+    issue_title: { type: string }
+    simulate_initial_bug: { type: boolean }
+
+outputs:
+  type: object
+  required: [diagnose_and_patch, review_patch, stage_draft_pr]
+  properties:
+    diagnose_and_patch: { type: object }
+    review_patch: { type: object }
+    stage_draft_pr: { type: object }
+
+steps:
+  diagnose_and_patch:
+    kind: agent
+    input:
+      repo: "{{inputs.repo}}"
+      issue_title: "{{inputs.issue_title}}"
+
+  deterministic_test_gate:
+    kind: code
+    needs: [diagnose_and_patch]
+    validator: patch-and-tests
+    blocking: true
+    input:
+      target: "{{steps.diagnose_and_patch.output}}"
+    on_fail:
+      send_back: diagnose_and_patch
+      max_rounds: 2
+
+  review_patch:
+    kind: check
+    needs: [deterministic_test_gate]
+    blocking: true
+    input:
+      patch: "{{steps.diagnose_and_patch.output}}"
+    on_fail:
+      send_back: diagnose_and_patch
+      max_rounds: 1
+
+  stage_draft_pr:
+    kind: effect
+    needs: [review_patch]
+    tool: github.open_draft_pr
+    input:
+      target: "{{inputs.repo}}"
+      rationale: "Open verified draft PR after deterministic tests and reviewer check passed."
+      payload:
+        repo: "{{inputs.repo}}"
+        title: "fix: {{inputs.issue_title}}"
+        draft: true
+        diff: "{{steps.diagnose_and_patch.output.diff}}"
+
+  human_sign_off:
+    kind: approve
+    needs: [stage_draft_pr]
+    surface: "{{steps.diagnose_and_patch.output.summary}}"

@@ -1,0 +1,39 @@
+spec: factory-protocol/v1
+dialect: exec/v1
+name: repo-release-draft
+version: "1.0.0"
+license: Apache-2.0
+description: Reads real repository notes via a downstream MCP server, composes RELEASE_DRAFT.md, and stages fs.write_file for human review in Shadow Mode before writing to disk.
+
+entrypoint:
+  script: ./worker.mjs
+
+requires:
+  extensions: []
+  capabilities: [exec.sandbox]
+  reads: []
+  tools:
+    - source: fs
+      tool: fs.list_files
+      effect: read
+    - source: fs
+      tool: fs.read_file
+      effect: read
+    - source: fs
+      tool: fs.write_file
+      effect: write
+
+inputs:
+  type: object
+  required: [source_file, version_tag]
+  properties:
+    source_file: { type: string }
+    version_tag: { type: string }
+
+outputs:
+  type: object
+  required: [files_seen, draft_preview, staged_write]
+  properties:
+    files_seen: { type: array }
+    draft_preview: { type: string }
+    staged_write: { type: object }

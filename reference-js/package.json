@@ -1,0 +1,16 @@
+{
+  "name": "factory-protocol-core",
+  "version": "0.1.0",
+  "description": "Zero-dependency reference implementation of Factory Protocol Core v1 (Layer A MCP-proxy contract + Layer B declarative factory.yaml + MCP Tasks/Elicitation/Apps bridge).",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "factory": "./bin/factory.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

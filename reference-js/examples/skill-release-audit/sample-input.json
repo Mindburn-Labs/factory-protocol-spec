@@ -1,0 +1,5 @@
+{
+  "repo": "acme/factory-demo",
+  "tag": "v1.4.0",
+  "diff_summary": "feat: add shadow mode plan; fix: reject mismatched approval payload hashes"
+}

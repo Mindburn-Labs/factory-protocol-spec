@@ -1,0 +1,38 @@
+spec: factory-protocol/v1
+dialect: exec/v1
+name: exec-standalone-agent
+version: "1.0.0"
+license: Apache-2.0
+description: Opaque standalone worker process (zero Factory SDK) proving real Layer A governance over loopback HTTP MCP Policy Proxy + RFC 0032 Egress Proxy with stripped host secrets.
+
+entrypoint:
+  script: ./worker.mjs
+
+requires:
+  extensions: []
+  capabilities: [exec.sandbox]
+  reads:
+    - "api.github.com"
+  tools:
+    - source: github
+      tool: github.get_diff
+      effect: read
+    - source: github
+      tool: github.open_draft_pr
+      effect: write
+
+inputs:
+  type: object
+  required: [repo, issue_title]
+  properties:
+    repo: { type: string }
+    issue_title: { type: string }
+
+outputs:
+  type: object
+  required: [saw_host_secret, ssrf_blocked, exfil_blocked, staged_pr]
+  properties:
+    saw_host_secret: { type: boolean }
+    ssrf_blocked: { type: boolean }
+    exfil_blocked: { type: boolean }
+    staged_pr: { type: object }

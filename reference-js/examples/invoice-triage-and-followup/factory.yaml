@@ -1,0 +1,88 @@
+spec: factory-protocol/v1
+dialect: declarative/v1
+name: invoice-triage-and-followup
+version: "1.0.0"
+license: Apache-2.0
+description: Extract unstructured supplier invoice line items, verify arithmetic deterministically, and stage CRM record (write) + vendor email (external) for batch approval.
+
+requires:
+  extensions: []
+  capabilities: [llm.text, code.deterministic]
+  reads: []
+  tools:
+    - source: crm
+      tool: crm.record_invoice
+      effect: write
+    - source: mail
+      tool: mail.send_followup
+      effect: external
+
+limits:
+  max_steps: 10
+  max_cost_usd: 0.20
+
+inputs:
+  type: object
+  required: [invoice_text]
+  properties:
+    invoice_text: { type: string }
+
+outputs:
+  type: object
+  required: [extract_invoice, verify_arithmetic, draft_followup]
+  properties:
+    extract_invoice: { type: object }
+    verify_arithmetic: { type: object }
+    draft_followup: { type: object }
+
+steps:
+  extract_invoice:
+    kind: agent
+    input:
+      invoice_text: "{{inputs.invoice_text}}"
+
+  verify_arithmetic:
+    kind: code
+    needs: [extract_invoice]
+    validator: invoice-arithmetic
+    blocking: true
+    input:
+      target: "{{steps.extract_invoice.output}}"
+
+  draft_followup:
+    kind: agent
+    needs: [verify_arithmetic]
+    input:
+      invoice: "{{steps.extract_invoice.output}}"
+      math: "{{steps.verify_arithmetic.output}}"
+
+  stage_crm_record:
+    kind: effect
+    needs: [draft_followup]
+    tool: crm.record_invoice
+    input:
+      target: "crm:invoices"
+      rationale: "Record verified invoice status and arithmetic audit in internal CRM."
+      payload:
+        invoice_id: "{{steps.extract_invoice.output.invoice_id}}"
+        vendor: "{{steps.extract_invoice.output.vendor}}"
+        computed_total: "{{steps.verify_arithmetic.output.computed_total}}"
+        stated_total: "{{steps.verify_arithmetic.output.stated_total}}"
+        discrepancy_found: "{{steps.verify_arithmetic.output.discrepancy_found}}"
+
+  stage_vendor_email:
+    kind: effect
+    needs: [draft_followup]
+    tool: mail.send_followup
+    input:
+      target: "{{steps.draft_followup.output.to}}"
+      rationale: "Send vendor discrepancy follow-up email (external effect — requires human sign-off)."
+      payload:
+        to: "{{steps.draft_followup.output.to}}"
+        subject: "{{steps.draft_followup.output.subject}}"
+        body: "{{steps.draft_followup.output.body}}"
+
+  batch_approval:
+    kind: approve
+    needs: [stage_crm_record, stage_vendor_email]
+    surface: "{{steps.draft_followup.output.summary}}"

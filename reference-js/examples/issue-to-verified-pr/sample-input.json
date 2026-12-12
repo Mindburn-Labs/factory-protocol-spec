@@ -1,0 +1,5 @@
+{
+  "repo": "acme/payments-service",
+  "issue_title": "Fix off-by-one token expiry boundary check",
+  "simulate_initial_bug": true
+}
