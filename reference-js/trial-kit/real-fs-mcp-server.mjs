@@ -15,13 +15,33 @@ if (!rootArg) {
   process.stderr.write('Usage: node real-fs-mcp-server.mjs <root-dir>\n');
   process.exit(1);
 }
-const JAIL_ROOT = path.resolve(rootArg);
-fs.mkdirSync(JAIL_ROOT, { recursive: true });
+const JAIL_ROOT = fs.realpathSync(fs.mkdirSync(path.resolve(rootArg), { recursive: true }) || path.resolve(rootArg));
 
-function safeResolve(relPath) {
+function safeResolve(relPath, { forWrite = false } = {}) {
   const target = path.resolve(JAIL_ROOT, String(relPath || '.'));
   if (target !== JAIL_ROOT && !target.startsWith(`${JAIL_ROOT}${path.sep}`)) {
     throw new Error(`Path escapes MCP server jail root: ${relPath}`);
+  }
+  if (fs.existsSync(target)) {
+    const info = fs.lstatSync(target);
+    if (info.isSymbolicLink()) {
+      throw new Error(`Refusing symbolic link inside MCP jail: ${relPath}`);
+    }
+    if (forWrite && info.nlink > 1) {
+      throw new Error(`Refusing hard-linked write target inside MCP jail: ${relPath}`);
+    }
+    const real = fs.realpathSync(target);
+    if (real !== JAIL_ROOT && !real.startsWith(`${JAIL_ROOT}${path.sep}`)) {
+      throw new Error(`Resolved path escapes MCP server jail root: ${relPath}`);
+    }
+  } else if (forWrite) {
+    // Verify nearest existing ancestor directory does not escape via symlink
+    let cur = path.dirname(target);
+    while (!fs.existsSync(cur) && cur !== path.dirname(cur)) cur = path.dirname(cur);
+    const realParent = fs.realpathSync(cur);
+    if (realParent !== JAIL_ROOT && !realParent.startsWith(`${JAIL_ROOT}${path.sep}`)) {
+      throw new Error(`Parent directory escapes MCP server jail root: ${relPath}`);
+    }
   }
   return target;
 }
@@ -100,7 +120,7 @@ function handle(msg) {
         };
       }
       if (name === 'fs.write_file') {
-        const target = safeResolve(args.path);
+        const target = safeResolve(args.path, { forWrite: true });
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, String(args.content ?? ''), 'utf8');
         return {

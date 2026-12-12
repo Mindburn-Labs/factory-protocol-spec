@@ -1,6 +1,6 @@
 # External Builder Trial Guide (Live MCP Server Validation)
 
-This runbook lets an invited external builder (outside Mindburn Labs) run **Factory Protocol Core v1** end-to-end against a **real downstream MCP server** and record honest product signal before v1.0 is frozen.
+This runbook lets an independent external builder run **Factory Protocol Core v1** end-to-end against a **real downstream MCP server** and record honest product signal before v1.0 is frozen.
 
 ## Track 1: Real Local MCP Server (5 Minutes, Zero Cloud Credentials, Zero Cost)
 

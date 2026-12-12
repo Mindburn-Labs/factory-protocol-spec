@@ -1,6 +1,6 @@
 # Factory Protocol — Core v1 Specification (Draft)
 
-> **Provisional neutral identifier:** `factory-protocol/v1` (vendor-neutral; zero `mindburn.*` or host-bound strings; final public domain/name reserved for owner selection before public release — explicitly avoids collision with Warp's `open-factory-spec`, industrial `OpenFactory`, and `openworkprotocol.org`).
+> **Neutral identifier:** `factory-protocol/v1` (vendor-neutral; zero vendor-locked or host-bound strings).
 >
 > **Design goal:** Small enough to read in 15 minutes and implement a conforming Core runtime in one weekend (~400 LOC), while encoding the non-negotiable security, determinism, Shadow Mode, and provenance guarantees missing from `SKILL.md` and proprietary workflow tools.
 
@@ -10,7 +10,7 @@
 
 **Factory Protocol** separates **what every runtime enforces at the boundary** (Layer A) from **how a factory's internal steps are authored** (Layer B):
 
-- **Layer A — Universal Operational Contract (Mandatory Core):** Four small boundary contracts (`Manifest & Resolution`, `Split-Privilege Effects & Egress`, `Run Lifecycle & Authority`, `Forensic Receipt`). Any internal engine — declarative YAML, wrapped `SKILL.md`, Python/LangGraph, TypeScript/Temporal, Warp OFS, or a coding harness — conforms to Layer A by declaring a `factory.yaml` manifest and running behind a conforming Host's **Scoped MCP Policy Proxy** and **Egress Proxy**.
+- **Layer A — Universal Operational Contract (Mandatory Core):** Four small boundary contracts (`Manifest & Resolution`, `Split-Privilege Effects & Egress`, `Run Lifecycle & Authority`, `Forensic Receipt`). Any internal engine — declarative YAML, wrapped `SKILL.md`, Python/LangGraph, TypeScript/Temporal, or a coding harness — conforms to Layer A by declaring a `factory.yaml` manifest and running behind a conforming Host's **Scoped MCP Policy Proxy** and **Egress Proxy**.
 - **Layer B — Declarative Authoring Dialect (`declarative/v1`, Reference Profile):** A minimal, Git-native YAML/Markdown syntax (single-file or folder with identical SHA-256 identity) for the 80% forkable workflow case, supporting both `agent` and deterministic `code`/`schema` steps.
 
 **Strict Non-Overlap With AAIF / Open Standards:**
@@ -219,25 +219,24 @@ For the 80% readable/forkable case, `dialect: declarative/v1` adds a `steps:` ma
 
 Core v1 runtimes need NOT implement these; factories declare them under `requires.extensions`:
 
-| Extension ID (Provisional Namespace) | Consolidates Existing FactoryHub RFC | Capability Added |
-|---|---|---|
-| `org.factoryprotocol/triggers` | RFC 0085 | Cron schedules, webhooks, external event subscriptions |
-| `org.factoryprotocol/ledger` | RFC 0085 + D13 | Cross-run work-item ledger, claims, observations, 90-day raw expiry & full export/erasure |
-| `org.factoryprotocol/envelopes` | RFC 0085 | Time/budget/rate-bounded pre-authorized Operating Envelopes, batch editorial/outreach queues, named editor attribution, compensation hooks |
-| `org.factoryprotocol/connections` | RFC 0098 | Scoped OAuth/Nango/HELM read-only connector ports separated from analysis steps |
-| `org.factoryprotocol/ui` | RFC 0100 + work-surface | Typed presentation sections (`finding`, `diff`, `draft`, `decision`, `spend`, `media`) renderable natively or via **MCP Apps** |
-| `org.factoryprotocol/evals` | Factory Design Standard §8 | Declared test fixtures, external holdout scenarios, digital-twin hooks, version-bound attestations |
-| `org.factoryprotocol/harnesses` | Harness coordination | Delegating steps to Claude Code, Codex, OpenClaw, or A2A agents inside Layer A boundaries |
-| `org.factoryprotocol/composition` | RFC 0020 + RFC 0095 | Hash-pinned sub-factory imports, `SKILL.md` lockfiles, and 3-way `remix` / `update` merges |
+| Extension ID | Capability Added |
+|---|---|
+| `org.factoryprotocol/triggers` | Cron schedules, webhooks, external event subscriptions |
+| `org.factoryprotocol/ledger` | Cross-run work-item ledger, claims, observations, raw expiry & full export/erasure |
+| `org.factoryprotocol/envelopes` | Time/budget/rate-bounded pre-authorized Operating Envelopes, batch queues, named attribution, compensation hooks |
+| `org.factoryprotocol/connections` | Scoped OAuth read-only connector ports separated from analysis steps |
+| `org.factoryprotocol/ui` | Typed presentation sections (`finding`, `diff`, `draft`, `decision`, `spend`, `media`) renderable natively or via **MCP Apps** (SEP-1865) |
+| `org.factoryprotocol/evals` | Declared test fixtures, external holdout scenarios, digital-twin hooks, version-bound attestations |
+| `org.factoryprotocol/harnesses` | Delegating steps to coding harnesses or A2A agents inside Layer A boundaries |
+| `org.factoryprotocol/composition` | Hash-pinned sub-factory imports, `SKILL.md` lockfiles, and 3-way `remix` / `update` merges |
 
 ---
 
-## 6. Migration Checklist for FactoryHub's Current `portable/spec/`
+## 6. Conformance & Implementation Checklist
 
-When porting this Core v1 into `Mindburn-Labs/factoryhub/portable/spec/` (and mirroring to a clean public spec repo):
+Any conforming runtime implementing `factory-protocol/v1` MUST satisfy:
 
-1. **Remove all vendor strings:** Replace `mindburn.factory.yaml/v1`, `mindburn.flow/v1`, `mindburn.factory.bundle/v1`, `factoryhub.capabilities/v1`, `factoryhub.engine-identity/v1`, `mindburn.*.yaml`, and `https://app.factoryhub.tech/schemas/factory.yaml.json`.
-2. **Unify JSON Schema:** Migrate `spec/schema/factory.yaml.json` from `draft-07` to **Draft 2020-12** so all schemas share one validator dialect.
-3. **Promote `0017`, `0032`, `0066`, `0095` into Core v1 default-on:** Retire `--experimental-tools` and `--experimental-safe-execution` flags; ship capability resolution (`0066`), egress protection (`0032`), effect classes (`0017`), and `origin` (`0095`) as baseline Core v1 behavior.
-4. **Promote `0085`, `0098`, `0100` cleanly as Versioned Extensions:** Move persistent ledgers, operating envelopes, connection reads, and live media views out of ad-hoc RFC drafts into independent negotiated extension specs with separate conformance vectors.
-5. **Add `code` deterministic checks, `plan` (Shadow Mode), and `skill-wrap/v1`:** Unlocks the single-player CLI wedge (`check` / `plan` / `apply` / `wrap-skill` / `serve --mcp`) without breaking existing `declarative/v1` readability.
+1. **Zero vendor lock-in:** Validate strictly against `schemas/factory-core-v1.schema.json` (JSON Schema Draft 2020-12) with no proprietary format strings or host-bound URLs.
+2. **Default-on security boundaries:** Enforce capability resolution, anti-SSRF egress controls (incl. NAT64 `64:ff9b::/96`, IPv4-mapped/translated/compatible IPv6, CGNAT, and zone-ID stripping), symlink/hard-link protection, non-downgradeable MCP tool effect classes, and mid-run tool-definition digest pinning by default.
+3. **Streamable HTTP MCP `2026-07-28` interoperability:** Send `MCP-Protocol-Version: 2026-07-28`, `Accept: application/json, text/event-stream`, propagate `MCP-Session-Id`, and support SSE responses alongside JSON.
+4. **Native Shadow Mode & DSSE v1 Receipts:** Support side-effect-free `plan`, TOCTOU-safe approval hashes on `apply`/`resume`, and strict 4-field `in-toto Statement/v1` DSSE v1 Ed25519 PAE receipts with honest `isolation` metadata.

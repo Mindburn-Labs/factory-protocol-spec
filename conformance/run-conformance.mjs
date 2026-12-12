@@ -23,10 +23,17 @@ const schema = JSON.parse(schemaText);
 assert.equal(schema.$schema, 'https://json-schema.org/draft/2020-12/schema');
 assert.equal(schema.properties.spec.const, 'factory-protocol/v1');
 
-// Neutrality check: zero vendor lock-in in schema or neutral docs
-for (const rel of ['README.md', 'GOVERNANCE.md', 'SECURITY.md', 'schemas/factory-core-v1.schema.json']) {
+// Neutrality check: zero vendor lock-in in spec, schema, neutral docs, or trial runbook
+for (const rel of [
+  'README.md',
+  'SPEC.md',
+  'GOVERNANCE.md',
+  'SECURITY.md',
+  'schemas/factory-core-v1.schema.json',
+  'reference-js/trial-kit/EXTERNAL-TRIAL-GUIDE.md'
+]) {
   const txt = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-  assert.doesNotMatch(txt, /mindburn\.|app\.factoryhub\.tech/i, `Vendor string leaked into ${rel}`);
+  assert.doesNotMatch(txt, /mindburn|factoryhub|app\.factoryhub\.tech|\bwarp\b/i, `Vendor string leaked into ${rel}`);
 }
 
 const suite = spawnSync(process.execPath, ['--test', 'test/*.test.mjs'], {

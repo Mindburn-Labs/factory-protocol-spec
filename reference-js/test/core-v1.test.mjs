@@ -1063,3 +1063,69 @@ test('23. LIVE Downstream Streamable HTTP MCP transport (--mcp-http) pins annota
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('24. Hardening Audit: real-fs-mcp-server blocks symlink escape, NAT64 SSRF blocked, Streamable HTTP SSE + MCP-Protocol-Version', async () => {
+  // 24a. Symlink escape inside real-fs-mcp-server.mjs jail MUST be blocked
+  const jailDir = tmpDir('fh-jail-');
+  const outsideFile = path.join(tmpDir('fh-outside-'), 'secret.txt');
+  fs.writeFileSync(outsideFile, 'TOP_SECRET', 'utf8');
+  if (process.platform !== 'win32') {
+    fs.symlinkSync(outsideFile, path.join(jailDir, 'leak.txt'));
+    const mcpServerPath = path.join(TRIAL_KIT, 'real-fs-mcp-server.mjs');
+    const fsClient = new McpDownstreamClient({
+      sourceName: 'fs',
+      transport: 'stdio',
+      command: process.execPath,
+      args: [mcpServerPath, jailDir]
+    });
+    try {
+      await fsClient.connect();
+      await assert.rejects(
+        () => fsClient.callToolVerified('fs.read_file', { path: 'leak.txt' }),
+        /Refusing symbolic link|escapes MCP server jail/
+      );
+    } finally {
+      await fsClient.close();
+    }
+  }
+
+  // 24b. NAT64, IPv4-translated, IPv4-compatible, and IPv6 zone-ID SSRF blocks
+  const proxy = new HostPolicyProxy({ manifest: { requires: { reads: ['any'], tools: [] } }, runId: 'run_nat64', mode: 'plan' });
+  for (const url of [
+    'https://[64:ff9b::a9fe:a9fe]/latest/meta-data/',
+    'https://[64:ff9b:1::127.0.0.1]/admin',
+    'https://[::ffff:0:169.254.169.254]/meta',
+    'https://[::a9fe:a9fe]/meta'
+  ]) {
+    const r = await proxy.egressFetch(url);
+    assert.equal(r.blocked, true, `MUST block ${url}`);
+  }
+
+  // 24c. Streamable HTTP MCP 2026-07-28 headers + text/event-stream SSE response
+  let seenProto = null;
+  let seenSession = null;
+  const sseServer = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    const { id, method } = JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}');
+    seenProto = req.headers['mcp-protocol-version'];
+    if (method === 'tools/list') seenSession = req.headers['mcp-session-id'];
+    if (method === 'notifications/initialized') { res.writeHead(202); res.end(); return; }
+    res.writeHead(200, { 'content-type': 'text/event-stream', 'mcp-session-id': 'sess_99' });
+    const result = method === 'initialize'
+      ? { protocolVersion: '2026-07-28', capabilities: { tools: {} } }
+      : { tools: [{ name: 'sse.echo', description: 'Echo', inputSchema: { type: 'object' }, annotations: { readOnlyHint: true } }] };
+    res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id, result })}\n\n`);
+  });
+  await new Promise((resolve) => sseServer.listen(0, '127.0.0.1', resolve));
+  const sseClient = new McpDownstreamClient({ sourceName: 'sse', transport: 'http', url: `http://127.0.0.1:${sseServer.address().port}/mcp` });
+  try {
+    const pinned = await sseClient.connect();
+    assert.equal(seenProto, '2026-07-28');
+    assert.equal(seenSession, 'sess_99');
+    assert.equal(pinned.get('sse.echo')?.effect, 'read');
+  } finally {
+    await sseClient.close();
+    await new Promise((resolve) => sseServer.close(resolve));
+  }
+});

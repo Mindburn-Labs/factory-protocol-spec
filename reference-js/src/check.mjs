@@ -218,9 +218,10 @@ export function checkFactory(bundle, profile = DEFAULT_RUNNER_PROFILE) {
 
   // Validate declared tools (RFC 0017)
   const declaredTools = new Map();
+  const forbiddenNames = new Set(['__proto__', 'constructor', 'prototype']);
   const reqTools = Array.isArray(m.requires?.tools) ? m.requires.tools : [];
   for (const t of reqTools) {
-    if (!t || !t.source || !t.tool || !(t.effect in EFFECT_RANK)) {
+    if (!t || typeof t.source !== 'string' || typeof t.tool !== 'string' || !t.source || !t.tool || forbiddenNames.has(t.source) || forbiddenNames.has(t.tool) || !Object.hasOwn(EFFECT_RANK, t.effect)) {
       errors.push(`Invalid tool declaration: ${JSON.stringify(t)} (needs source, tool, effect in read|write|external|irreversible).`);
       continue;
     }
@@ -300,8 +301,9 @@ export function checkFactory(bundle, profile = DEFAULT_RUNNER_PROFILE) {
     }
   }
   for (const t of reqTools) {
-    const sourceTools = profile.sources?.[t.source];
-    const sourceMeta = sourceTools?.[t.tool];
+    const sourcesObj = profile.sources && typeof profile.sources === 'object' ? profile.sources : null;
+    const sourceTools = sourcesObj && Object.hasOwn(sourcesObj, t.source) ? sourcesObj[t.source] : null;
+    const sourceMeta = sourceTools && typeof sourceTools === 'object' && Object.hasOwn(sourceTools, t.tool) ? sourceTools[t.tool] : null;
     if (!sourceMeta) {
       missingCapabilities.push({ kind: 'tool', id: `${t.source}:${t.tool}`, reason: 'Tool source or tool not connected in runner profile.' });
       continue;

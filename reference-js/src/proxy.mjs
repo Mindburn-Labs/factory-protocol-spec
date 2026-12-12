@@ -19,13 +19,16 @@ function isBlockedIpv4Octets(a, b) {
  * CGNAT 100.64.0.0/10, loopback, link-local / cloud metadata 169.254.169.254, and localhost.
  */
 export function isBlockedPrivateOrMetadataHost(hostname) {
-  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '');
-  if (h === 'localhost' || h.endsWith('.localhost') || h === '0.0.0.0' || h === '::1' || h === '::') {
+  const h = hostname.toLowerCase().replace(/^\[|\]$/g, '').replace(/(?:%25|%).*$/, '');
+  if (!h || h === 'localhost' || h.endsWith('.localhost') || h === '0.0.0.0' || h === '::1' || h === '::') {
     return true;
   }
 
-  // IPv4-mapped IPv6 in hex form produced by WHATWG URL parser: ::ffff:a9fe:a9fe or ::ffff:7f00:1
-  const mappedHex = h.match(/^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
+  // NAT64 well-known prefix (RFC 6052): 64:ff9b::/96 and local-use 64:ff9b:1::/48
+  if (/^64:ff9b:(?:1:)?:/i.test(h) || /^64:ff9b:0*:/i.test(h)) return true;
+
+  // IPv4-mapped (::ffff:), IPv4-translated (::ffff:0:), or IPv4-compatible (::) IPv6 in hex form
+  const mappedHex = h.match(/^::(?:ffff:(?:0:)?)?([0-9a-f]{1,4}):([0-9a-f]{1,4})$/);
   if (mappedHex) {
     const hi = parseInt(mappedHex[1], 16);
     const lo = parseInt(mappedHex[2], 16);
@@ -34,8 +37,8 @@ export function isBlockedPrivateOrMetadataHost(hostname) {
     return isBlockedIpv4Octets(a, b) || (a === 0 && b === 0 && lo === 0);
   }
 
-  // IPv4-mapped IPv6 in dotted form: ::ffff:169.254.169.254
-  const mappedDot = h.match(/^::ffff:(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  // Dotted IPv4-mapped, IPv4-translated, or IPv4-compatible IPv6
+  const mappedDot = h.match(/^::(?:ffff:(?:0:)?)?(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
   if (mappedDot) {
     return isBlockedIpv4Octets(Number(mappedDot[1]), Number(mappedDot[2]));
   }
@@ -204,7 +207,9 @@ export class HostPolicyProxy {
     if (!decl) {
       throw new Error(`Policy denial: tool "${toolName}" is not declared in requires.tools.`);
     }
-    const sourceMeta = this.profile.sources?.[decl.source]?.[toolName];
+    const sources = this.profile.sources && typeof this.profile.sources === 'object' ? this.profile.sources : null;
+    const sourceTools = sources && Object.hasOwn(sources, decl.source) ? sources[decl.source] : null;
+    const sourceMeta = sourceTools && typeof sourceTools === 'object' && Object.hasOwn(sourceTools, toolName) ? sourceTools[toolName] : null;
     if (!sourceMeta) {
       throw new Error(`Policy denial: tool "${toolName}" is unavailable on source "${decl.source}".`);
     }
@@ -217,7 +222,7 @@ export class HostPolicyProxy {
     const { decl, effectiveClass } = this.resolveToolPolicy(toolName);
 
     if (effectiveClass === 'read') {
-      const handler = this.mockToolHandlers[toolName];
+      const handler = Object.hasOwn(this.mockToolHandlers, toolName) ? this.mockToolHandlers[toolName] : null;
       const result = handler ? await handler(payload) : { ok: true, tool: toolName, read: true, payload };
       this.reads.push({
         url: `mcp://${decl.source}/${toolName}`,
@@ -306,7 +311,7 @@ export class HostPolicyProxy {
       );
     }
 
-    const handler = this.mockToolHandlers[intent.tool];
+    const handler = Object.hasOwn(this.mockToolHandlers, intent.tool) ? this.mockToolHandlers[intent.tool] : null;
     const result = handler
       ? await handler(intent.payload, { idempotencyKey: intent.idempotency_key })
       : {

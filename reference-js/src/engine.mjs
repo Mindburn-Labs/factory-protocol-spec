@@ -527,7 +527,7 @@ export async function runFactory(bundle, {
           stepRecords.push({ id: stepId, kind: 'agent', attempts: attempts[stepId], status: 'passed', verdict: 'Produced step output.' });
           idx++;
         } else if (step.kind === 'code') {
-          const validator = DETERMINISTIC_VALIDATORS[step.validator];
+          const validator = Object.hasOwn(DETERMINISTIC_VALIDATORS, step.validator) ? DETERMINISTIC_VALIDATORS[step.validator] : null;
           if (!validator) {
             throw Object.assign(new Error(`Unknown deterministic validator "${step.validator}" on step "${stepId}".`), {
               failureLayer: 'factory_logic'
@@ -564,7 +564,7 @@ export async function runFactory(bundle, {
         } else if (step.kind === 'check') {
           let passed = false;
           let reason = '';
-          if (step.validator && DETERMINISTIC_VALIDATORS[step.validator]) {
+          if (step.validator && Object.hasOwn(DETERMINISTIC_VALIDATORS, step.validator)) {
             const targetVal = resolvedInput.target ?? Object.values(resolvedInput)[0];
             const res = DETERMINISTIC_VALIDATORS[step.validator](targetVal, resolvedInput);
             passed = Boolean(res.passed);

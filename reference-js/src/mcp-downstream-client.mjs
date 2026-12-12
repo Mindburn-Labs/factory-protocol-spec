@@ -39,6 +39,7 @@ export class McpDownstreamClient {
     this.env = env;
     this.url = url;
     this.headers = headers;
+    this.sessionId = null;
 
     this.child = null;
     this.rl = null;
@@ -144,12 +145,32 @@ export class McpDownstreamClient {
     if (this.transport === 'stdio') {
       this.child.stdin.write(`${frame}\n`);
     } else {
-      await fetch(this.url, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', ...this.headers },
-        body: frame
-      }).catch(() => {});
+      const headers = {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        ...(this.sessionId ? { 'MCP-Session-Id': this.sessionId } : {}),
+        ...this.headers
+      };
+      await fetch(this.url, { method: 'POST', headers, body: frame }).catch(() => {});
     }
+  }
+
+  _parseSseJsonRpc(sseText, targetId) {
+    let lastMsg = null;
+    for (const block of String(sseText || '').split(/\r?\n\r?\n/)) {
+      const dataLines = block.split(/\r?\n/).filter((l) => l.startsWith('data:')).map((l) => l.slice(5).trim());
+      if (!dataLines.length) continue;
+      try {
+        const msg = JSON.parse(dataLines.join('\n'));
+        lastMsg = msg;
+        if (msg.id === targetId) return msg;
+      } catch {
+        // ignore non-JSON SSE lines
+      }
+    }
+    if (lastMsg) return lastMsg;
+    throw new Error(`MCP HTTP "${this.sourceName}" returned SSE stream without a JSON-RPC payload.`);
   }
 
   rpc(method, params = {}, timeoutMs = 10000) {
@@ -157,16 +178,29 @@ export class McpDownstreamClient {
     const frame = JSON.stringify({ jsonrpc: '2.0', id, method, params });
 
     if (this.transport === 'http') {
+      const headers = {
+        'content-type': 'application/json',
+        accept: 'application/json, text/event-stream',
+        'MCP-Protocol-Version': '2026-07-28',
+        ...(this.sessionId ? { 'MCP-Session-Id': this.sessionId } : {}),
+        ...this.headers
+      };
       return fetch(this.url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json', accept: 'application/json', ...this.headers },
+        headers,
         body: frame,
         signal: AbortSignal.timeout(timeoutMs)
       })
         .then(async (r) => {
+          const sid = r.headers.get('mcp-session-id');
+          if (sid) this.sessionId = sid;
           if (!r.ok) {
             const text = await r.text().catch(() => '');
             throw new Error(`MCP HTTP "${this.sourceName}" HTTP ${r.status}: ${text.slice(0, 200)}`);
+          }
+          const ctype = (r.headers.get('content-type') || '').toLowerCase();
+          if (ctype.includes('text/event-stream')) {
+            return this._parseSseJsonRpc(await r.text(), id);
           }
           return r.json();
         })
