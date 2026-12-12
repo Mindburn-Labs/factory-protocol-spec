@@ -2,10 +2,24 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://factoryprotocol.org/schemas/factory-core-v1.schema.json",
   "title": "Factory Protocol Core v1 Manifest",
-  "description": "Vendor-neutral manifest schema for Factory Protocol Core v1 (Layer A operational contract + Layer B declarative/v1 and skill-wrap/v1 dialects).",
+  "description": "Vendor-neutral manifest schema for Factory Protocol Core v1 (Layer A operational contract + Layer B declarative/v1, skill-wrap/v1, and exec/v1 dialects).",
   "type": "object",
   "required": ["spec", "dialect", "name", "version", "description", "requires", "inputs", "outputs"],
   "additionalProperties": false,
+  "allOf": [
+    {
+      "if": { "properties": { "dialect": { "const": "declarative/v1" } } },
+      "then": { "required": ["steps"] }
+    },
+    {
+      "if": { "properties": { "dialect": { "const": "skill-wrap/v1" } } },
+      "then": { "required": ["skill"] }
+    },
+    {
+      "if": { "properties": { "dialect": { "const": "exec/v1" } } },
+      "then": { "required": ["entrypoint"] }
+    }
+  ],
   "properties": {
     "spec": {
       "const": "factory-protocol/v1"
@@ -125,6 +139,7 @@
     },
     "steps": {
       "type": "object",
+      "minProperties": 1,
       "additionalProperties": {
         "type": "object",
         "required": ["kind"],
