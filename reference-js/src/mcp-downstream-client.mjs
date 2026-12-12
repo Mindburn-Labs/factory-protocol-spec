@@ -19,8 +19,10 @@ export function computeToolDefinitionDigest(toolDef) {
   return sha256Prefixed(
     canonicalJson({
       name: toolDef.name,
+      title: toolDef.title || '',
       description: toolDef.description || '',
       inputSchema: toolDef.inputSchema || {},
+      outputSchema: toolDef.outputSchema || {},
       annotations: toolDef.annotations || {}
     })
   );
