@@ -318,6 +318,18 @@ function transitiveDependents(steps, rootStep) {
   return affected;
 }
 
+function transitiveAncestors(steps, stepId) {
+  const ancestors = new Set();
+  const stack = [...(steps?.[stepId]?.needs || [])];
+  while (stack.length > 0) {
+    const cur = stack.pop();
+    if (ancestors.has(cur)) continue;
+    ancestors.add(cur);
+    for (const dep of steps?.[cur]?.needs || []) stack.push(dep);
+  }
+  return ancestors;
+}
+
 export async function runFactory(bundle, {
   mode = 'plan',
   inputs = {},
@@ -556,6 +568,7 @@ export async function runFactory(bundle, {
             finalStatus = step.blocking ? 'failed' : 'flagged';
             failureLayer = 'factory_logic';
             if (step.blocking) break;
+            completedSteps.add(stepId);
           } else {
             completedSteps.add(stepId);
             stepRecords.push({ id: stepId, kind: 'code', attempts: attempts[stepId], status: 'passed', verdict: res.reason });
@@ -600,6 +613,7 @@ export async function runFactory(bundle, {
             finalStatus = step.blocking ? 'failed' : 'flagged';
             failureLayer = 'model';
             if (step.blocking) break;
+            completedSteps.add(stepId);
           } else {
             completedSteps.add(stepId);
             stepRecords.push({ id: stepId, kind: 'check', attempts: attempts[stepId], status: 'passed', verdict: reason });
@@ -607,10 +621,13 @@ export async function runFactory(bundle, {
           idx++;
         } else if (step.kind === 'effect') {
           const payload = resolvedInput.payload ?? resolvedInput;
+          const ancestors = transitiveAncestors(steps, stepId);
+          const dependsOnMutation = proxy.activeStagedIntents.some((intent) => intent.step_id && ancestors.has(intent.step_id));
           const res = await proxy.callTool(step.tool, payload, {
             target: resolvedInput.target || '',
             rationale: resolvedInput.rationale || `Step ${stepId}`,
-            stepId
+            stepId,
+            dependsOnMutation
           });
           stepOutputs[stepId] = { output: res.staged ? res.simulated_response : res.result };
           completedSteps.add(stepId);

@@ -69,18 +69,36 @@ export function decodeDsseStatement(envelope) {
   return { statement, payloadBytes };
 }
 
+function nonEmptyTrimmed(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function validSubjectEntry(item) {
+  return item !== null
+    && typeof item === 'object'
+    && !Array.isArray(item)
+    && nonEmptyTrimmed(item.name)
+    && item.digest !== null
+    && typeof item.digest === 'object'
+    && !Array.isArray(item.digest)
+    && typeof item.digest.sha256 === 'string'
+    && /^[a-f0-9]{64}$/.test(item.digest.sha256);
+}
+
 /**
  * Verifies a DSSE-wrapped in-toto Statement v1 receipt:
  * 1. Enforces exact DSSE envelope fields & payloadType ("application/vnd.in-toto+json")
  * 2. Enforces STRICT in-toto Statement v1 top-level fields (no extra fields allowed)
- * 3. When publicKeyPem is provided (or requireSignature=true), verifies Ed25519 DSSEv1 PAE signature
- * 4. When expectedOutput is provided, verifies subject[0].digest.sha256 matches canonical output
+ * 3. Validates every subject entry (non-empty name + 64-hex sha256) and predicate identity fields
+ * 4. When publicKeyPem is provided (or requireSignature=true), verifies Ed25519 DSSEv1 PAE signature
+ * 5. When expectedOutput is provided, verifies subject[0].digest.sha256 matches canonical output
  */
 export function verifyDsseReceipt(envelope, { publicKeyPem = null, requireSignature = false, expectedOutput } = {}) {
   const errors = [];
-  if (!envelope || typeof envelope !== 'object') {
-    return { valid: false, signed: false, errors: ['Receipt must be a DSSE envelope object.'], statement: null };
+  if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope)) {
+    return { valid: false, signed: false, signaturePresent: false, signatureVerified: false, errors: ['Receipt must be a DSSE envelope object.'], statement: null };
   }
+  const signaturePresent = Array.isArray(envelope.signatures) && envelope.signatures.length > 0;
   if (envelope.payloadType !== DSSE_PAYLOAD_TYPE) {
     errors.push(`DSSE payloadType must be "${DSSE_PAYLOAD_TYPE}", got ${JSON.stringify(envelope.payloadType)}.`);
   }
@@ -103,7 +121,7 @@ export function verifyDsseReceipt(envelope, { publicKeyPem = null, requireSignat
     }
   }
 
-  if (statement) {
+  if (statement && typeof statement === 'object' && !Array.isArray(statement)) {
     const allowedTopKeys = new Set(['_type', 'subject', 'predicateType', 'predicate']);
     for (const k of Object.keys(statement)) {
       if (!allowedTopKeys.has(k)) {
@@ -118,6 +136,12 @@ export function verifyDsseReceipt(envelope, { publicKeyPem = null, requireSignat
     }
     if (!Array.isArray(statement.subject) || statement.subject.length === 0) {
       errors.push('Statement subject must be a non-empty array.');
+    } else if (!statement.subject.every(validSubjectEntry)) {
+      errors.push('Statement subject entries must include non-empty name and valid sha256 digest.');
+    }
+    const pred = statement.predicate;
+    if (!pred || typeof pred !== 'object' || Array.isArray(pred) || !nonEmptyTrimmed(pred.run_id) || !nonEmptyTrimmed(pred.factory?.digest) || !nonEmptyTrimmed(pred.engine?.digest)) {
+      errors.push('Predicate missing required run_id, factory.digest, or engine.digest.');
     }
     if (expectedOutput !== undefined) {
       const actualHash = sha256Hex(canonicalJson(expectedOutput));
@@ -126,14 +150,19 @@ export function verifyDsseReceipt(envelope, { publicKeyPem = null, requireSignat
         errors.push(`Output digest mismatch: receipt declares ${declaredHash}, actual is ${actualHash}.`);
       }
     }
+  } else if (errors.length === 0) {
+    errors.push('Statement must be a JSON object.');
   }
 
-  let signed = false;
-  if (requireSignature && (!envelope.signatures || envelope.signatures.length === 0)) {
+  let signatureVerified = false;
+  if (requireSignature && !publicKeyPem) {
+    errors.push('A public key is required when requireSignature is enabled.');
+  }
+  if (requireSignature && !signaturePresent) {
     errors.push('Signature required, but DSSE envelope has zero signatures.');
   }
   if (publicKeyPem && payloadBytes) {
-    if (!envelope.signatures || envelope.signatures.length === 0) {
+    if (!signaturePresent) {
       errors.push('Public key provided for verification, but DSSE envelope is unsigned.');
     } else {
       const pae = dssePae(envelope.payloadType, payloadBytes);
@@ -149,12 +178,17 @@ export function verifyDsseReceipt(envelope, { publicKeyPem = null, requireSignat
       if (!anyVerified) {
         errors.push('DSSEv1 Ed25519 PAE signature verification failed (payload or payloadType tampered, or wrong key).');
       } else {
-        signed = true;
+        signatureVerified = true;
       }
     }
-  } else if (envelope.signatures?.length > 0) {
-    signed = true;
   }
 
-  return { valid: errors.length === 0, signed, errors, statement };
+  return {
+    valid: errors.length === 0,
+    signed: signatureVerified,
+    signaturePresent,
+    signatureVerified,
+    errors,
+    statement
+  };
 }
