@@ -1,33 +1,32 @@
 # Factory Protocol (`factory-protocol/v1`)
 
-An open, vendor-neutral operational contract for portable AI factories — the operational boundary above MCP tools and Agent Skills.
+Factory Protocol is an open, vendor-neutral contract for portable AI factories above MCP tools and Agent Skills.
 
-## Architecture (Two-Layer OCI Model)
+[Try it on a local changelog](reference-js/trial-kit/EXTERNAL-TRIAL-GUIDE.md).
+Preview a release note from `CHANGES.md`, approve the file write and verify
+the signed receipt offline.
 
-- **Layer A — Universal Operational Contract (Mandatory):**
-  1. **Manifest, Content Identity & Pre-Flight Resolution:** Strict JSON Schema Draft 2020-12 (`schemas/factory-core-v1.schema.json`), canonical SHA-256 bundle digest, pre-cost capability resolution (`valid` vs `runnable`), and OWASP AST10 static scanning.
-  2. **Split-Privilege Effects, Egress Control & Native Shadow Mode:** Host MCP Policy Proxy enforcing non-downgradeable tool effect classes (`read < write < external < irreversible`) and mid-run tool-definition digest pinning; RFC-aligned zero-exfiltration & anti-SSRF Egress Proxy; native Shadow Mode (`plan`) staging every write with zero side effects.
-  3. **Durable Lifecycle & Principal-Bound Authority:** Hash-bound Stage-and-Exit approvals (`{ source, tool, effect, target, payload }`), TOCTOU tamper defense, and upstream MCP `2026-07-28` (`io.modelcontextprotocol/tasks`, Elicitation, SEP-1865 MCP Apps) alignment.
-  4. **Strict DSSE v1 / in-toto Statement v1 Receipts:** Exact 4-field `https://in-toto.io/Statement/v1` wrapped in DSSE v1 (`application/vnd.in-toto+json`) with Ed25519 PAE signatures and transparent isolation metadata.
-- **Layer B — Pluggable Authoring Dialects:**
-  - `declarative/v1` — Git-native YAML DAG with deterministic `code` checks and transitive-dependent `send_back`.
-  - `skill-wrap/v1` — Zero-rewrite wrapper over unmodified `SKILL.md` bundles.
-  - `exec/v1` / `oci-exec/v1` — Any opaque process or container executing behind the Layer A Host MCP & Egress proxies.
+## How it works
 
-## Repository Layout
+- A [JSON Schema](schemas/factory-core-v1.schema.json) defines the manifest. A [SHA-256 digest](reference-js/src/bundle.mjs#L117-L118) identifies the bundle.
+- A factory cannot lower a tool’s [effect class](reference-js/src/check.mjs#L311-L315) from the one its source declares.
+- [`plan`](reference-js/src/proxy.mjs#L221-L262) previews tool writes without sending them. Run artifacts stay in the output directory.
+- [Approval](reference-js/src/proxy.mjs#L58-L70) binds the source, tool, effect, target and exact payload.
+- The [egress proxy](reference-js/src/proxy.mjs#L98-L150) blocks requests to undeclared hosts.
+- [Signed receipts](reference-js/src/dsse.mjs#L4-L59) wrap an in-toto v1 statement in DSSE v1 with an Ed25519 signature.
+- [Write a factory](reference-js/src/engine.mjs#L436-L477) in `declarative/v1`, `skill-wrap/v1` or `exec/v1`.
+- The [MCP bridge](reference-js/src/mcp-server.mjs#L175-L221) lets an agent list and call factory tools.
 
-- `SPEC.md` — Normative Core v1 specification.
-- `schemas/factory-core-v1.schema.json` — Strict JSON Schema Draft 2020-12.
-- `conformance/run-conformance.mjs` — Executable zero-dependency conformance verifier.
-- `reference-js/` — Zero-dependency Node.js (>=22) reference runtime, CLI, MCP bridge, and live local MCP trial kit (`reference-js/trial-kit/EXTERNAL-TRIAL-GUIDE.md`).
-- `GOVERNANCE.md` — Neutral multi-vendor stewardship & RFC process.
-- `SECURITY.md` — Threat model, OWASP AST10 defenses, and disclosure policy.
+## Check an implementation
 
-## Quick Verification
+Read the [draft specification](SPEC.md) and try the [Node.js runtime](reference-js/README.md).
+Run the [conformance suite](conformance/run-conformance.mjs) from the repository root.
 
 ```sh
 node ./conformance/run-conformance.mjs
 ```
+
+See [governance](GOVERNANCE.md) and [security guidance](SECURITY.md).
 
 ## License
 
