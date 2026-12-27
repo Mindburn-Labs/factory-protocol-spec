@@ -1,18 +1,19 @@
 # Factory Protocol (`factory-protocol/v1`)
 
-An open, vendor-neutral operational contract for portable AI factories — the operational boundary above MCP tools and Agent Skills.
+Describe a factory in `factory.yaml`, preview the changes it proposes
+and verify the signed receipt after a run.
 
-## Architecture (Two-Layer OCI Model)
+[Try it on a local changelog](reference-js/trial-kit/EXTERNAL-TRIAL-GUIDE.md).
+The worker reads `CHANGES.md`. You see the proposed release note before
+approving the file write.
 
-- **Layer A — Universal Operational Contract (Mandatory):**
-  1. **Manifest, Content Identity & Pre-Flight Resolution:** Strict JSON Schema Draft 2020-12 (`schemas/factory-core-v1.schema.json`), canonical SHA-256 bundle digest, pre-cost capability resolution (`valid` vs `runnable`), and OWASP AST10 static scanning.
-  2. **Split-Privilege Effects, Egress Control & Native Shadow Mode:** Host MCP Policy Proxy enforcing non-downgradeable tool effect classes (`read < write < external < irreversible`) and mid-run tool-definition digest pinning; RFC-aligned zero-exfiltration & anti-SSRF Egress Proxy; native Shadow Mode (`plan`) staging every write with zero side effects.
-  3. **Durable Lifecycle & Principal-Bound Authority:** Hash-bound Stage-and-Exit approvals (`{ source, tool, effect, target, payload }`), TOCTOU tamper defense, and upstream MCP `2026-07-28` (`io.modelcontextprotocol/tasks`, Elicitation, SEP-1865 MCP Apps) alignment.
-  4. **Strict DSSE v1 / in-toto Statement v1 Receipts:** Exact 4-field `https://in-toto.io/Statement/v1` wrapped in DSSE v1 (`application/vnd.in-toto+json`) with Ed25519 PAE signatures and transparent isolation metadata.
-- **Layer B — Pluggable Authoring Dialects:**
-  - `declarative/v1` — Git-native YAML DAG with deterministic `code` checks and transitive-dependent `send_back`.
-  - `skill-wrap/v1` — Zero-rewrite wrapper over unmodified `SKILL.md` bundles.
-  - `exec/v1` / `oci-exec/v1` — Any opaque process or container executing behind the Layer A Host MCP & Egress proxies.
+## How it works
+
+The host checks the manifest, resolves tools and applies the rules for each
+call. Approval binds the proposed write to a specific target and payload.
+The [draft specification](SPEC.md) defines the contract for runtimes.
+The [Node.js implementation](reference-js/README.md) runs declarative
+workflows, wrapped skills and standalone programs.
 
 ## Repository Layout
 

@@ -1,11 +1,12 @@
 # External Builder Trial Guide (Live MCP Server Validation)
 
-This runbook lets an independent external builder run **Factory Protocol Core v1** end-to-end against a **real downstream MCP server** and record honest product signal before v1.0 is frozen.
+Preview a release note, approve the file write and verify its receipt offline.
+Run the commands from `reference-js/`.
 
-## Track 1: Real Local MCP Server (5 Minutes, Zero Cloud Credentials, Zero Cost)
+## Track 1. Local MCP server
 
-Proves the complete Layer A chain on real files:
-`Sandboxed exec/v1 worker (Node --permission)` → `Host HTTP MCP Policy Proxy` → `Shadow Mode (plan)` → `Hash-Bound Human Approval` → `Real Downstream Stdio MCP Server` → `Real File on Disk + Signed Ed25519 DSSE Receipt`.
+Start with fresh scratch paths. The plan saves run artifacts in
+`/tmp/trial-runs`. The release note goes into `/tmp/trial-repo` after approval.
 
 ```sh
 # 1. Create a real scratch target directory with notes
@@ -17,13 +18,13 @@ printf '{"source_file":"CHANGES.md","version_tag":"v1.5.0"}\n' > /tmp/trial-inpu
 node ./bin/factory.mjs check ./trial-kit/repo-release-draft \
   --mcp-stdio "fs=node ./trial-kit/real-fs-mcp-server.mjs /tmp/trial-repo"
 
-# 3. Shadow Mode (plan) — reads CHANGES.md via real MCP, previews RELEASE_v1.5.0.md, writes ZERO files!
+# 3. Preview RELEASE_v1.5.0.md without creating it.
 node ./bin/factory.mjs plan ./trial-kit/repo-release-draft \
   --input-file /tmp/trial-input.json \
   --mcp-stdio "fs=node ./trial-kit/real-fs-mcp-server.mjs /tmp/trial-repo" \
   --sign --out /tmp/trial-runs
 
-# Confirm file was NOT written yet:
+# Check the target directory.
 ls -la /tmp/trial-repo
 
 # 4. Live Mode (apply) — pauses at waiting_approval (exit code 3) and prints exact resume command

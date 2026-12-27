@@ -1,8 +1,6 @@
 # Factory Protocol — Core v1 Specification (Draft)
 
 > **Neutral identifier:** `factory-protocol/v1` (vendor-neutral; zero vendor-locked or host-bound strings).
->
-> **Design goal:** Small enough to read in 15 minutes and implement a conforming Core runtime in one weekend (~400 LOC), while encoding the non-negotiable security, determinism, Shadow Mode, and provenance guarantees missing from `SKILL.md` and proprietary workflow tools.
 
 ---
 
